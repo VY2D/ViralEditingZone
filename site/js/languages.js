@@ -62,6 +62,9 @@ const COMMON = {
 
 export function toHinglish(word) {
   if (!DEV.test(word)) return word;
+  // A whole caption line: convert word by word, so common words get their usual spelling
+  // ("mein", "nahi") everywhere and the line matches the word-by-word timeline.
+  if (/\s/.test(word.trim())) return word.split(/(\s+)/).map(p => (/\s/.test(p) ? p : toHinglish(p))).join('');
   const m = word.normalize('NFC').match(/^([ऀ-ॿ]+)(.*)$/s);
   if (m && COMMON[m[1]]) return COMMON[m[1]] + m[2];
   const chars = [...word.normalize('NFD')];

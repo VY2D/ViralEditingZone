@@ -1281,3 +1281,14 @@ body.studio {
 .beats-row .inline { font-size: 13px; color: var(--muted); }
 .snap-beats { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; color: var(--text) !important; }
 .snap-beats input { width: 15px; height: 15px; accent-color: #8b5cf6; cursor: pointer; }
+
+/* Clean-up (Dec 2026). Phones: while the editor is open, the header keeps Export fully visible.
+   The logo word and the Instagram button make room (the DM button stays on the home page). */
+@media (max-width: 600px) {
+  .nav:has(#navActions:not([hidden])) .logo span,
+  .nav:has(#navActions:not([hidden])) .ig-dm--nav { display: none; }
+}
+/* Caption panel: colour labels on one line, no broken words ("Tex t", "High light"). */
+.cap-colors { flex-wrap: wrap; gap: 10px 14px; }
+.cap-colors .color { gap: 6px; font-size: 13px; white-space: nowrap; }
+.cap-colors .color input { width: 30px; height: 28px; }

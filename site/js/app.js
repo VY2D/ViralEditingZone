@@ -256,13 +256,13 @@ $('styleFor').addEventListener('click', e => {
 
 // ---------- editor layout (computers): preview left / middle / right, panel sizes, saved ----------
 {
-  const app = $('editor'), KEY = 'vcz-layout', DEF = { lay: 'right', lw: 300, rw: 320, th: 200, v: 3 };
+  const app = $('editor'), KEY = 'vcz-layout', DEF = { lay: 'right', lw: 360, rw: 320, th: 200, v: 4 };
   const L = { ...DEF };
   try {
     const saved = JSON.parse(localStorage.getItem(KEY)) || {};
     // Layouts saved before the bigger-preview defaults keep only where the preview sits.
     // Layouts saved before the full-height preview became the default start again from the defaults.
-    Object.assign(L, saved.v === 3 ? saved : { big: saved.big });
+    Object.assign(L, saved.v === 4 ? saved : saved.v === 3 ? { ...saved, lw: Math.max(saved.lw || 0, DEF.lw), v: 4 } : { big: saved.big });
   } catch { /* private mode */ }
   const apply = () => {
     app.dataset.lay = L.lay;
@@ -2098,6 +2098,7 @@ async function runGeneration({ lang, mode, quality }) {
     $('moreOpts').open = true;
   } finally {
     genRunning = false; syncActions();
+    timeline.render(); // drop the "Making captions…" chip when the run fails or is cancelled
   }
 }
 $('genOvCancel').onclick = () => {
@@ -3239,7 +3240,7 @@ const clipTime = which => () => {
 $('clipStart').onchange = clipTime('start');
 $('clipEnd').onchange = clipTime('end');
 // Long video → Shorts: upload a file, or paste a YouTube link (details + how to get your own file).
-['cardClips', 'toolClips', 'navClips'].forEach(id => $(id).addEventListener('click', e => {
+['cardClips', 'navClips'].forEach(id => $(id) && $(id).addEventListener('click', e => {
   e.preventDefault(); S.wantClips = true;
   $('lsOut').hidden = true; $('lsDlg').showModal ? $('lsDlg').showModal() : $('startFile').click();
 }));
@@ -3914,42 +3915,8 @@ $('startGo').onclick = () => beginFromStart();
 $('startCancel').onclick = () => cancelTranscribe();
 $('startLive').onclick = e => { e.preventDefault(); openEditor(); setMode('live'); };
 $('startSkip').onclick = e => { e.preventDefault(); openEditor(); };
-// Editing Zone modes: remember the chosen mode, then the normal upload runs; the mode is applied
-// once captions are ready (see the generate flow). Shorts mode reuses the Long→Shorts flow.
-document.querySelectorAll('#modeGrid [data-mode]').forEach(el => el.addEventListener('click', e => {
-  const m = el.dataset.mode;
-  if (m === 'shorts') { e.preventDefault(); S.wantClips = true; $('lsOut').hidden = true; $('lsDlg').showModal ? $('lsDlg').showModal() : $('startFile').click(); return; }
-  S.editMode = m;
-  const runs = S.autoRun ? 'run on their own after upload' : 'run when you press ✨ Auto edit (captions come first)';
-  toast(m === 'auto' ? `Auto Mode: captions, then cuts, a hook and a viral style — they ${runs}.`
-    : m === 'talkinghead' ? `Talking Head Mode: captions, then pauses cut and a hook — they ${runs}.`
-    : m === 'guided' ? 'Guided Mode: make captions, then pick a trending style and tweak.'
-    : 'Pro Mode: the full editor with the timeline.', 4500);
-}));
-// Auto-run the edit after upload — off by default, so nothing edits itself until the user asks.
-if ($('autoRun')) { S.autoRun = false; $('autoRun').checked = false; $('autoRun').onchange = e => { S.autoRun = e.target.checked; toast(S.autoRun ? 'Auto-run on: the edit will run on its own after upload.' : 'Auto-run off: you get captions first, then press ✨ Auto edit yourself.', 3500); }; }
-
-// AI Co-Editor: each chip picks an intent, then the normal upload runs and the intent is applied
-// once captions are ready (same mechanism as the editing modes). All map to real features.
-function startWithIntent(intent, note) {
-  if (intent === 'shorts') { S.wantClips = true; $('lsOut').hidden = true; $('lsDlg').showModal ? $('lsDlg').showModal() : $('startFile').click(); }
-  else { S.editMode = intent; $('startFile').click(); }
-  if (note) toast(note, 4500);
-}
-const AICO = {
-  viral: ['auto', 'Upload your video — you get captions, then press ✨ Auto edit for cuts, a hook and highlights (or turn on Auto-run).'],
-  style: ['auto', 'Upload your video — captions first, then ✨ Auto edit picks a viral style and cuts.'],
-  talkinghead: ['talkinghead', 'Upload your talking-head video — captions first, then ✨ Auto edit cuts pauses and adds a hook.'],
-  captions: ['captions', 'Upload your video — word-by-word captions in a trending style.'],
-  silence: ['silence', 'Upload your video — the quiet pauses are cut automatically.'],
-  shorts: ['shorts', 'Upload a long video (or paste a YouTube link) — it becomes 9:16 Shorts with hooks.'],
-};
-if ($('aicoChips')) {
-  $('aicoChips').addEventListener('click', e => { const b = e.target.closest('button[data-ai]'); if (!b) return; const [intent, note] = AICO[b.dataset.ai] || []; if (intent) startWithIntent(intent, note); });
-  const send = () => { const v = ($('aicoText').value || '').trim(); startWithIntent('auto', v ? 'Got it — upload your video and the AI will auto-plan the edit from your captions.' : 'Upload your video — the AI will auto-plan a viral edit.'); };
-  $('aicoSend').onclick = send;
-  $('aicoText').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); send(); } });
-}
+// The home page used to offer editing "modes", an auto-run switch and an AI co-editor box; they were
+// removed for a simpler start (upload → captions → style → export). ✨ Auto edit stays in the editor.
 $('photoFile').onchange = e => { startFile(e.target.files[0]); e.target.value = ''; };
 document.querySelectorAll('.js-live').forEach(a => { a.onclick = e => { e.preventDefault(); openEditor(); setMode('live'); }; });
 document.querySelector('[data-go="top"]').onclick = e => { e.preventDefault(); scrollTo({ top: 0, behavior: 'smooth' }); };
