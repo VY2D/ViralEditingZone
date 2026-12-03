@@ -1909,6 +1909,8 @@ async function transcribe({ lang, task, quality }, ui) {
   }
   // On-device. A second attempt (in a fresh worker) happens only if the first model build couldn't
   // give word timing; the worker has then remembered to skip that build.
+  // Is the model already on this device? Decided before anything downloads, so the label is right.
+  if (ui.modelSaved == null) ui.modelSaved = await modelStored(quality).catch(() => null);
   for (let attempt = 0; ; attempt++) {
     try {
       return await runWorker(audio.slice(), { lang, task, quality }, ui);
@@ -1939,6 +1941,9 @@ function runWorker(audio, { lang, task, quality }, ui) {
   getWorker();
   return new Promise((resolve, reject) => {
     let last = Date.now(), listenStart = Date.now(), device = null, listening = false, partsDone = 0;
+    // Reading the model back from the browser's cache also reports progress. Say so, instead of
+    // showing megabytes that look like a fresh download every time.
+    const saved = ui.modelSaved ?? null;
     const fail = err => { clearInterval(watch); busyGen = null; if (worker) { worker.terminate(); worker = null; } reject(err); };
     const watch = setInterval(() => {
       if (device === 'webgpu' && listening && !partsDone && Date.now() - listenStart > (window.__vczGpuStallMs || GPU_STALL_MS)) {
@@ -1955,7 +1960,12 @@ function runWorker(audio, { lang, task, quality }, ui) {
       last = Date.now();
       if (data.type === 'download') {
         const pct = data.loaded / data.total * 100;
-        ui.onText(`Loading speech model… ${fmtBytes(data.loaded)} of ${fmtBytes(data.total)} (downloaded only the first time)`); ui.onPct(pct);
+        ui.onText(saved === true
+          ? `Opening the speech model saved on this device… ${Math.round(pct)}% (no download)`
+          : saved === false
+            ? `Downloading the speech model… ${fmtBytes(data.loaded)} of ${fmtBytes(data.total)} (only the first time)`
+            : `Loading the speech model… ${Math.round(pct)}%`);
+        ui.onPct(pct);
       } else if (data.type === 'status') {
         if (/Listening/.test(data.text)) { listenStart = Date.now(); listening = true; ui.onPct(3); }
         ui.onText(data.text);
@@ -3738,7 +3748,7 @@ async function modelStored(quality) {
     for (const name of await caches.keys()) {
       const cache = await caches.open(name);
       for (const req of await cache.keys()) {
-        if (req.url.includes(id)) return true;
+        if (req.url.includes(id) && /\.onnx(\?|$)/.test(req.url)) return true; // the big model file, not just its config
       }
     }
     return false;
