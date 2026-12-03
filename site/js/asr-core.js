@@ -199,6 +199,21 @@ const HALLUCINATIONS = [
   /उपशीर्षक/, /सब्सक्राइब/, /देखने के लिए धन्यवाद/, /^\W*(music|applause|laughter)\W*$/i, /^[\s.…,!?-]*$/,
 ];
 
+/** True when Whisper got stuck repeating one short phrase (e.g. "paar paar paar …"), which
+ *  makes cleanWords throw away everything after it. The caller then decodes that part again with
+ *  repeats blocked. */
+export function hasRepeatLoop(chunks, run = 6) {
+  const t = (chunks || []).map(c => String(c.text || '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, ''));
+  for (let n = 1; n <= 3; n++) {
+    let same = 0;
+    for (let i = n; i < t.length; i++) {
+      same = t[i] && t[i] === t[i - n] ? same + 1 : 0;
+      if (same >= run * n) return true;
+    }
+  }
+  return false;
+}
+
 /** Remove invented filler and runaway repetition ("ok ok ok ok ok", "the same line the same line…"). */
 export function cleanWords(words) {
   let out = words.filter(w => !HALLUCINATIONS.some(r => r.test(w.text)));

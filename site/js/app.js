@@ -1,4 +1,4 @@
-import { TEMPLATES, FONTS_URL, loadTemplateFonts, fontString } from './templates.js';
+import { TEMPLATES, FONTS_URL, loadFontsFor, fontString } from './templates.js';
 import { buildChunks, findChunk, drawCaption, spreadWords } from './renderer.js';
 import { LANGUAGES, toHinglish } from './languages.js';
 import { detectTextLang, onlineTranslate, looksEnglish } from './translate.js';
@@ -179,7 +179,7 @@ const gallery = mountGallery({
   },
   onSelect: t => {
     if (S.exporting) return;
-    if (document.fonts) document.fonts.load(fontString(t, 40), 'Aa अ').catch(() => {});
+    loadFontsFor(t);
     // "Style goes on" decides: captions or text. Unset, a selected text wins (like any editor's text templates).
     const target = styleTarget();
     const L = target === 'text' && curText();
@@ -208,7 +208,7 @@ const gallery = mountGallery({
 });
 
 function applyCaptionTpl(t) {
-  if (document.fonts) document.fonts.load(fontString(t, 40), 'Aa अ').catch(() => {});
+  loadFontsFor(t);
   S.tplId = t.id;
   gallery.select(t.id);
   if (S.file && !S.image && !S.segments.length && !genRunning) toast(`“${t.name}” set for captions. Press ✨ Make captions in Captions.`, 4500);
@@ -2003,7 +2003,12 @@ function describeResult(res) {
   const n = res.words.length;
   const lastEnd = S.segments.length ? S.segments[S.segments.length - 1].end : 0;
   const dur = isFinite(video.duration) ? video.duration : 0;
-  const cover = S.segments.length ? ` Captions cover the whole video: 0:00 to ${fmt(lastEnd)}${dur ? ` of ${fmt(dur)}` : ''}.` : '';
+  // Only claim full coverage when the captions really reach the end; a big gap usually means the
+  // model missed speech (singing, music, noise), so say so and point to a stronger option.
+  const short = dur && dur - lastEnd > Math.max(2, dur * 0.2);
+  const cover = !S.segments.length ? '' : short
+    ? ` Captions run from 0:00 to ${fmt(lastEnd)} of ${fmt(dur)}. If there is speech after ${fmt(lastEnd)}, ${res.gemini || res.cloud ? 'add the missing lines by hand' : 'choose “Best for Hindi” quality (or ✨ Gemini) and make captions again, or add the missing lines by hand'}.`
+    : ` Captions cover the whole video: 0:00 to ${fmt(lastEnd)}${dur ? ` of ${fmt(dur)}` : ''}.`;
   return `Done: ${n} words in ${S.segments.length} captions${res.cloud ? ' (⚡ Fast mode)' : res.gemini ? ' (✨ Gemini)' : ''}.${cover}` +
     (res.level === 'segment' ? ` Word-by-word timing wasn’t available on this device${res.wordError ? ` (${res.wordError})` : ''}, so it’s estimated from the voice (marked “est.”).` : ' Word timing comes from the speech model.') +
     ' Check the text, pick a template, then export.';
@@ -4007,7 +4012,22 @@ renderSegs();
 syncActions();
 commit();
 status('Upload a video to get started.');
-loadTemplateFonts();
+// Heavy but non-urgent work waits until the page is up and the browser is idle, so the first
+// screen appears and responds at once instead of competing with dozens of font downloads.
+const whenIdle = fn => {
+  const go = () => (window.requestIdleCallback ? requestIdleCallback(() => fn(), { timeout: 4000 }) : setTimeout(fn, 1500));
+  if (document.readyState === 'complete') go(); else addEventListener('load', go, { once: true });
+};
+// Fonts: only the current style's faces now; each other style's when its tile scrolls into view.
+whenIdle(() => loadFontsFor(tpl()));
+// Returning visitors: warm the speech model from the browser cache in the background, so captions
+// start the moment a video is dropped. Only when that model is already stored on this device —
+// a first-time visitor never downloads anything they didn't ask for.
+whenIdle(async () => {
+  const q = $('startModel').value;
+  if (q === 'gemini' || !store.get()) return;
+  if (await modelStored(q)) preloadModel(q);
+});
 if (location.hash === '#live') { openEditor(); setMode('live'); }
 {
   // Design studio links: app.html#design=yt&layout=big-bold opens a new design of that size.

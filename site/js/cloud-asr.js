@@ -6,6 +6,7 @@ import { planWindows, cleanWords, snapToSpeech, SR, chunksToWords } from './asr-
 let enabledP = null;
 /** Is Fast mode set up on this site? (cached; false on any error, e.g. a plain static server) */
 export function cloudAvailable() {
+  if (window.__vczNoCloud) return Promise.resolve(false); // static hosting: no server
   if (!enabledP) {
     enabledP = fetch('api/transcribe', { cache: 'no-store' })
       .then(r => (r.ok ? r.json() : { enabled: false }))

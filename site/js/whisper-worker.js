@@ -2,7 +2,7 @@
 // Nothing is uploaded: the model is downloaded once from the Hugging Face hub, cached by the
 // browser, and run on this device (WebGPU when available, otherwise WebAssembly).
 import { pipeline, env } from 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1/dist/transformers.min.js';
-import { transcribeLong, preprocess, cleanWords, snapToSpeech } from './asr-core.js';
+import { transcribeLong, preprocess, cleanWords, snapToSpeech, hasRepeatLoop } from './asr-core.js';
 
 env.allowLocalModels = false;
 env.useBrowserCache = true;
@@ -81,7 +81,9 @@ async function transcribe({ audio, quality, language, task, debugFailWord }) {
       while (!wordLevelBroken) {
         try {
           if (debugFailWord && debugFailWord.includes(loadedName)) throw new Error('test: no word timing'); // tests only
-          const out = await asr(sub, { ...base, return_timestamps: 'word' });
+          let out = await asr(sub, { ...base, return_timestamps: 'word' });
+          // Stuck on a repeat loop: everything after it would be lost, so decode again with repeats blocked.
+          if (hasRepeatLoop(out.chunks)) out = await asr(sub, { ...base, return_timestamps: 'word', no_repeat_ngram_size: 3 });
           return { chunks: out.chunks, level: 'word' };
         } catch (err) {
           // This build can't give word times here. Try the other build of the same model before
@@ -97,7 +99,10 @@ async function transcribe({ audio, quality, language, task, debugFailWord }) {
           throw Object.assign(new Error('switch-build'), { switchBuild: true });
         }
       }
-      const out = await asr(sub, { ...base, return_timestamps: true });
+      let out = await asr(sub, { ...base, return_timestamps: true });
+      if (hasRepeatLoop((out.chunks || []).flatMap(c => String(c.text).trim().split(/\s+/).map(text => ({ text }))))) {
+        out = await asr(sub, { ...base, return_timestamps: true, no_repeat_ngram_size: 3 });
+      }
       return { chunks: out.chunks, level: 'segment' };
       } finally { clearInterval(ping); }
     };

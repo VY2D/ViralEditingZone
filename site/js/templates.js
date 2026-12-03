@@ -263,21 +263,35 @@ export function fontString(tpl, px) {
   return `${tpl.italic ? 'italic ' : ''}${tpl.weight} ${Math.round(px)}px '${tpl.font}', ${FALLBACK}`;
 }
 
+// Load the faces one style uses (its own font plus any role / state fonts) — once each. Only the
+// face itself is asked for, never the Noto fallback chain (that would pull a Latin subset of every
+// script font). Callers: a style tile scrolling into view, and a style being chosen.
+const faceOf = st => `${st.italic ? 'italic ' : ''}${st.weight || 700} 40px '${st.font}'`;
+const facesAsked = new Set();
+export function loadFontsFor(t) {
+  if (!t || typeof document === 'undefined' || !document.fonts) return Promise.resolve();
+  const parts = [t, ...(t.roles || []), t.active, t.pending, t.past].filter(Boolean)
+    .map(r => ({ font: r.font || t.font, weight: r.weight ?? t.weight, italic: r.italic ?? t.italic }))
+    .filter(x => x.font).map(faceOf).filter(f => !facesAsked.has(f) && facesAsked.add(f));
+  return Promise.all(parts.map(f => document.fonts.load(f, 'Aa').catch(() => {})));
+}
+
 export async function loadTemplateFonts() {
   if (!document.fonts) return;
   // Every font any template, role or state uses.
   const seen = new Set();
   const want = [];
-  const add = st => { if (!st || !st.font) return; const k = fontString(st, 40); if (!seen.has(k)) { seen.add(k); want.push(k); } };
+  // The face itself, without the fallback chain: listing the Noto script families here would pull the
+  // Latin subset of every one of them too (Google serves each script font with a Latin subset).
+  const add = st => { if (!st || !st.font) return; const k = `${st.italic ? 'italic ' : ''}${st.weight || 700} 40px '${st.font}'`; if (!seen.has(k)) { seen.add(k); want.push(k); } };
   TEMPLATES.forEach(t => {
     add(t);
     [...(t.roles || []), t.active, t.pending, t.past].forEach(r => r && add({ font: r.font || t.font, weight: r.weight ?? t.weight, italic: r.italic ?? t.italic }));
   });
   ['Anton', 'Archivo Black', 'Playfair Display', 'Bangers', 'Space Mono', 'Bebas Neue', 'Luckiest Guy', 'Inter'].forEach(f => add({ font: f, weight: 700 }));
-  const loads = want.map(f => document.fonts.load(f, 'Aaअ').catch(() => {}));
-  SAMPLES.forEach(l => { if (l.font) loads.push(document.fonts.load(`700 40px '${l.font}'`, l.text).catch(() => {})); });
-  loads.push(document.fonts.load(`700 40px 'Noto Sans Arabic'`, 'ا').catch(() => {}));
-  await Promise.all(loads);
+  // Latin + Hindi glyphs only. Other scripts (Bengali, Tamil, Arabic…) load when that language is
+  // picked (see gallery.js) — most visitors never need them, and on mobile data they cost ~1 MB.
+  await Promise.all(want.map(f => document.fonts.load(f, 'Aa').catch(() => {})));
 }
 
 // Preview text per script, so creators can see how each style sets their language.
