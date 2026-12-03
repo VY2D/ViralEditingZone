@@ -1,3 +1,4 @@
+import { needScriptFont } from './renderer.js';
 // Free text on the video or photo (titles, hooks, labels): typed by hand, shown exactly as typed,
 // all at once — not word by word like captions. Each layer has its own font, size, colours, place and
 // time range. Sizes and positions are fractions of the frame, so preview and export look the same.
@@ -121,6 +122,7 @@ const hexA = (hex, a) => {
 };
 
 export function drawLayer(ctx, W, H, L) {
+  needScriptFont(L && L.text);
   if (!L.shape && !String(L.text).trim()) return null;
   const b = layout(ctx, W, H, L);
   ctx.save();

@@ -250,8 +250,21 @@ let off = null;
  * opts: { scale, pos, fill } — size multiplier, vertical position (0..1), and an
  * image/video/canvas that fills the letters for `fx: 'videoFill'` styles.
  */
+// Non-Latin scripts (Bengali, Tamil, Arabic…) are not preloaded at startup. The first time one is
+// drawn, fetch its font once; previews redraw every frame, so it appears as soon as it arrives.
+const SCRIPT_FONTS = [[/[\u0900-\u097F]/, 'Noto Sans Devanagari'], [/[\u0980-\u09FF]/, 'Noto Sans Bengali'],
+  [/[\u0A00-\u0A7F]/, 'Noto Sans Gurmukhi'], [/[\u0A80-\u0AFF]/, 'Noto Sans Gujarati'], [/[\u0B00-\u0B7F]/, 'Noto Sans Oriya'],
+  [/[\u0B80-\u0BFF]/, 'Noto Sans Tamil'], [/[\u0C00-\u0C7F]/, 'Noto Sans Telugu'], [/[\u0C80-\u0CFF]/, 'Noto Sans Kannada'],
+  [/[\u0D00-\u0D7F]/, 'Noto Sans Malayalam'], [/[\u0600-\u06FF]/, 'Noto Sans Arabic']];
+const scriptAsked = new Set();
+export function needScriptFont(text) {
+  if (!text || typeof document === 'undefined' || !document.fonts || /^[\x00-\u024F\s]*$/.test(text)) return;
+  for (const [re, f] of SCRIPT_FONTS) if (!scriptAsked.has(f) && re.test(text)) { scriptAsked.add(f); document.fonts.load(`700 40px '${f}'`, text).catch(() => {}); }
+}
+
 export function drawCaption(ctx, W, H, chunk, t, tpl, opts = {}) {
   if (!chunk || !chunk.words.length || tpl.none) return;
+  needScriptFont(chunk.words[0].text);
 
   if (tpl.fx === 'videoFill' && opts.fill && !opts._inner) {
     off = off || document.createElement('canvas');

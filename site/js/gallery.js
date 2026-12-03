@@ -1,4 +1,4 @@
-import { TEMPLATES, TAGS, SAMPLES } from './templates.js';
+import { TEMPLATES, TAGS, SAMPLES, loadFontsFor } from './templates.js';
 import { buildChunks, findChunk, drawCaption, spreadWords } from './renderer.js';
 
 const LOOP = 4.2;
@@ -81,6 +81,8 @@ export function mountGallery({ tabsEl, gridEl, langEl, countEl, selected, onSele
       b.onclick = () => {
         langEl.querySelectorAll('.tab').forEach(x => x.classList.toggle('on', x === b));
         lang = l.id; ownKey = null;
+        // Fetch this script's font now (not at page load); the preview loop redraws once it arrives.
+        if (l.font && document.fonts) document.fonts.load(`700 40px '${l.font}'`, l.text).catch(() => {});
         tiles.forEach(tile => { tile.chunks = sampleChunks(tile.tpl, l.id); });
       };
       langEl.appendChild(b);
@@ -113,7 +115,7 @@ export function mountGallery({ tabsEl, gridEl, langEl, countEl, selected, onSele
   const byEl = new Map(tiles.map(x => [x.el, x]));
   const io = new IntersectionObserver(entries => entries.forEach(en => {
     const tile = byEl.get(en.target);
-    if (tile) tile.visible = en.isIntersecting;
+    if (tile) { tile.visible = en.isIntersecting; if (en.isIntersecting && !tile.fontAsked) { tile.fontAsked = true; loadFontsFor(tile.tpl); } }
   }), { rootMargin: '150px' });
   tiles.forEach(t => io.observe(t.el));
 

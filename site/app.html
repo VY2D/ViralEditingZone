@@ -8,6 +8,9 @@
   <!-- Booking handle for the "DM here" buttons. Set here and nowhere else. -->
   <script>
     window.BRAND_INSTAGRAM = "brandbaazi.in";
+    // brandbaazi.in is plain static hosting (GitHub Pages): there is no /api server, so skip the
+    // server-feature checks instead of firing requests that can only 404. Gemini (own key) still works.
+    if (/(^|\.)brandbaazi\.in$|\.github\.io$/.test(location.hostname)) window.__vczNoCloud = true;
   </script>
   <meta name="description" content="Best free auto caption &amp; subtitle generator for Reels, Shorts &amp; YouTube — no watermark, no login. Viral animated captions in Hindi, Hinglish, English &amp; 30+ languages, plus a free thumbnail maker.">
   <link rel="preconnect" href="https://fonts.googleapis.com">

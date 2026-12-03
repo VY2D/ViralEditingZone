@@ -77,7 +77,7 @@
   const design = (layout, text) => `app.html#design=yt&layout=${layout}&text=${encodeURIComponent(text)}`;
   const TABS = [['link', '🔗 Your video'], ['strategy', '🧭 Strategy'], ['ideas', '💡 30 ideas'], ['script', '📝 Script'], ['calendar', '📅 30 days'], ['money', '💰 Monetization']];
   let state = {}, aiOn = false;
-  fetch('/api/script').then(r => r.ok ? r.json() : {}).then(j => { aiOn = !!j.enabled; }).catch(() => {});
+  if (!/(^|\.)brandbaazi\.in$|\.github\.io$/.test(location.hostname)) fetch('/api/script').then(r => r.ok ? r.json() : {}).then(j => { aiOn = !!j.enabled; }).catch(() => {});
   function show(id) {
     document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.id === id));
     document.querySelectorAll('#panes > section').forEach(p => { p.hidden = p.dataset.id !== id; });
