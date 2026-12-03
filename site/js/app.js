@@ -162,7 +162,7 @@ $('lang').value = String(LANGUAGES.findIndex(l => l.hinglish));
 $('lang').onchange = () => {
   const l = LANGUAGES[$('lang').value];
   if (l.hinglish && !S.hinglish) { S.hinglish = true; $('hinglish').checked = true; renderSegs(); commit(); }
-  $('model').value = qualityFor(l); // Gemini when a key is saved, else Balanced, unless picked by hand
+  $('model').value = qualityFor(l); // Gemini when a key is saved, else Best for Hindi / Balanced (see defaultQuality), unless picked by hand
   renderModelStore(); syncGeminiRow();
   if (S.mode === 'live' && recog) { stopRecognition(); startRecognition(); }
 };
@@ -3710,15 +3710,17 @@ const store = {
   get() { try { return JSON.parse(localStorage.getItem('vcz-langs') || 'null'); } catch { return null; } },
   set(v) { try { localStorage.setItem('vcz-langs', JSON.stringify(v)); } catch { /* private mode */ } },
 };
-// Default quality (user order 16 Nov 2026 — Gemini is the default everywhere, so captions
-// are fixed by default and nobody has to pick Gemini per video): whenever the visitor's
-// own Gemini key is saved, the default is Gemini; with no key saved it stays Balanced
-// (whisper-base) exactly as before — its download is roughly half of the small model's
-// ~209 MB, so the first caption run starts far sooner. The small model is still one tap
-// away in the quality picker ("Best") for users who want maximum Hindi accuracy.
+// Default quality (user orders 16 Nov + 3 Dec 2026): whenever the visitor's own Gemini
+// key is saved, the default is Gemini everywhere, so captions are fixed by default and
+// nobody has to pick Gemini per video. With no key saved, Hindi/Hinglish defaults to Best
+// ("Best for Hindi", whisper-small) on computers — Balanced (whisper-base) mis-hears song
+// lyrics, the small model hears Hindi far better. Phones stay Balanced: Best is a
+// 250–400 MB download, as its picker label says "computers only". Other languages stay
+// Balanced (roughly half the small model's download, so the first run starts far sooner).
 // A quality the user picks by hand is remembered and always wins over this default.
 const IS_PHONE = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.userAgent));
-const defaultQuality = lang => geminiSaved() ? 'gemini' : 'balanced';
+const defaultQuality = lang => geminiSaved() ? 'gemini'
+  : (!IS_PHONE && lang && lang.whisper === 'hindi' ? 'best' : 'balanced');
 // Keep the downloaded speech model: ask the browser for persistent storage so the model
 // cache is not evicted under storage pressure (the cause of repeat 209 MB downloads).
 if (navigator.storage && navigator.storage.persist) { try { navigator.storage.persist(); } catch { /* best effort */ } }
@@ -3795,11 +3797,13 @@ const AUTO_CAPTION_OPTS = [
 ];
 spokenItems.unshift({ id: -1, label: 'Auto-detect', lang: AUTO_LANG });
 const start = { spoken: null, caption: null };
-const captionCombo = combo($('captionCombo'), 'Select a language', 'Search caption language…', it => { start.caption = it; syncStart(); beginFromStart(); });
+// Picking a language no longer starts captions by itself (user order 3 Dec 2026 — the
+// user gets a chance to pick the quality first, then presses Generate Captions).
+const captionCombo = combo($('captionCombo'), 'Select a language', 'Search caption language…', it => { start.caption = it; syncStart(); });
 const spokenCombo = combo($('spokenCombo'), 'Select a language', 'Search spoken language…', it => {
   start.spoken = it;
   const l = it && it.lang;
-  // Gemini when a key is saved, else Balanced (see defaultQuality); a hand-picked quality wins.
+  // Gemini when a key is saved, else Best for Hindi / Balanced (see defaultQuality); a hand-picked quality wins.
   if (l) { $('startModel').value = qualityFor(l); $('model').value = $('startModel').value; renderModelStore(); syncGeminiRow(); }
   const own = l ? l.name.split(' — ')[0].replace(/ \(.*\)/, '') : '';
   const opts = !l ? [] : l.auto ? AUTO_CAPTION_OPTS : l.whisper === 'hindi'
@@ -3811,7 +3815,8 @@ const spokenCombo = combo($('spokenCombo'), 'Select a language', 'Search spoken 
   if (opts.length === 1 || (start.caption && !opts.some(o => o.id === start.caption.id))) captionCombo.set(opts[0] && opts[0].id);
   start.caption = captionCombo.get();
   syncStart();
-  if (it) beginFromStart();
+  // No beginFromStart() here (user order 3 Dec 2026): picking a language must not start
+  // captions on its own — the user picks the quality first, then presses Generate Captions.
 });
 spokenCombo.setItems(spokenItems);
 {
@@ -3847,7 +3852,7 @@ function syncStart() {
   const go = $('startGo');
   go.disabled = !(S.file && start.spoken && start.caption) || genRunning;
   $('startGoText').textContent = !S.file ? 'Upload Video First' : !start.spoken || !start.caption ? 'Choose Languages' : 'Generate Captions';
-  if (S.file && (!start.spoken || !start.caption)) $('startMsg').textContent = 'Choose the spoken language. Captions start automatically.';
+  if (S.file && (!start.spoken || !start.caption)) $('startMsg').textContent = 'Choose the spoken language, then press Generate Captions.';
   else if ($('startMsg').textContent.startsWith('Choose the spoken')) $('startMsg').textContent = '';
 }
 function beginFromStart() {
