@@ -216,6 +216,16 @@ function applyCaptionTpl(t) {
   // in pieces of its own size at render time (e.g. one word at a time for "Pill").
   S.o = keepO();
   syncControls(); renderSegs(); commit();
+  showStyleOnVideo();
+}
+/** After a style is picked, make sure a caption is on screen so the new look shows on the video
+ *  itself: if the paused playhead sits between captions, jump into the nearest one. */
+function showStyleOnVideo() {
+  if (!S.segments.length || !video.paused || S.exporting) return;
+  const t = video.currentTime;
+  if (S.segments.some(s => t >= s.start && t < s.end)) return;
+  const near = S.segments.reduce((a, s) => (Math.abs(s.start - t) < Math.abs(a.start - t) ? s : a));
+  video.currentTime = Math.min(near.end - 0.05, near.start + Math.min(0.35, (near.end - near.start) / 2));
 }
 /** Where a picked style goes: 'cap' (captions) or 'text'. The visitor can choose; otherwise it's guessed. */
 function styleTarget() {
