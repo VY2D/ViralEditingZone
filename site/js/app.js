@@ -394,16 +394,80 @@ bind('fontSel', el => { S.o.font = el.value || null; if (el.value && document.fo
 // captions doesn't need another panel. They drive the same controls as the Caption style tab.
 function CAP_TPLS() { return TEMPLATES.filter(t => !t.none).slice(0, 16); }
 function renderCapTpls() {
-  const strip = $('capTplStrip'); strip.innerHTML = '';
-  for (const t of CAP_TPLS()) {
-    const b = document.createElement('button'); b.type = 'button'; b.className = 'cap-tpl' + (t.id === S.tplId ? ' on' : '');
-    b.setAttribute('role', 'option'); b.setAttribute('aria-selected', t.id === S.tplId);
-    b.textContent = t.name; b.style.fontFamily = `'${t.font}'`; b.style.fontWeight = t.weight || 700;
-    b.style.color = toHex(t.color) === '#ffffff' ? '' : t.color;
-    b.onclick = () => applyCaptionTpl(t);
+  fillStyleStrip($('capTplStrip'), CAP_TPLS(), t => applyCaptionTpl(t));
+  fillStyleStrip($('txtTplStrip'), CAP_TPLS(), t => pickTextStyle(t));
+}
+/** Text tab style tile: restyle the selected text, or add new text in that style. */
+function pickTextStyle(t) {
+  if (S.exporting) return;
+  loadFontsFor(t);
+  S.textTpl = t.id;
+  const L = curText();
+  if (L) { Object.assign(L, withTpl(L, t)); commit(); renderTextUI(); timeline.render(); toast(`“${t.name}” applied to your text.`); }
+  else addText();
+  drawStyleTiles(true);
+}
+/* ---------- style strips: every style as a small live preview on the user's own video frame ----------
+   Captions and Text both get one, so the look is visible before it is picked. */
+const TILE_W = 108, TILE_H = 150;
+function fillStyleStrip(strip, list, onPick) {
+  if (!strip) return;
+  strip.innerHTML = '';
+  for (const t of list) {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'cap-tpl';
+    b.dataset.tpl = t.id; b.setAttribute('role', 'option'); b.title = t.name;
+    const cv = document.createElement('canvas'); cv.width = TILE_W * 2; cv.height = TILE_H * 2;
+    const nm = document.createElement('span'); nm.textContent = t.name;
+    b.append(cv, nm);
+    b.onclick = () => onPick(t);
     strip.appendChild(b);
   }
+  styleTilesKey = ''; drawStyleTiles();
 }
+let styleTilesKey = '', styleTilesRaf = 0;
+function styleSampleText() {
+  const L = typeof curText === 'function' && curText();
+  const raw = L && L.text ? L.text : S.segments.length ? C.segmentText(S.segments[0]) : 'Aaj se captions bilkul free';
+  return transform(raw).split(/\s+/).slice(0, 6).join(' ');
+}
+/** Redraw the preview tiles (coalesced to one frame); skipped when nothing they show has changed. */
+function drawStyleTiles(force) {
+  if (styleTilesRaf) return;
+  styleTilesRaf = requestAnimationFrame(() => {
+    styleTilesRaf = 0;
+    const src = S.image || (video.readyState >= 2 && video.videoWidth ? video : null);
+    const text = styleSampleText();
+    const key = `${text}|${src ? (src.currentSrc || src.src || '') + Math.round((video.currentTime || 0) * 2) : '-'}|${document.fonts ? document.fonts.size : 0}`;
+    if (!force && key === styleTilesKey) return markStyleTiles();
+    styleTilesKey = key;
+    document.querySelectorAll('.cap-tpl[data-tpl]').forEach(b => {
+      const t = TEMPLATES.find(x => x.id === b.dataset.tpl), cv = b.querySelector('canvas');
+      if (!t || !cv) return;
+      loadFontsFor(t);
+      const ctx = cv.getContext('2d'), W = cv.width, H = cv.height;
+      ctx.fillStyle = '#16121c'; ctx.fillRect(0, 0, W, H);
+      if (src) {
+        const w = src.naturalWidth || src.videoWidth, h = src.naturalHeight || src.videoHeight, k = Math.max(W / w, H / h);
+        try { ctx.drawImage(src, (W - w * k) / 2, (H - h * k) / 2, w * k, h * k); } catch { /* frame not ready */ }
+        ctx.fillStyle = 'rgba(0,0,0,.18)'; ctx.fillRect(0, 0, W, H);
+      }
+      const chunk = buildChunks(spreadWords(text, 0.1, 3.9), t.words, 40)[0];
+      if (!chunk) return;
+      const at = Math.min(chunk.end - 0.05, chunk.start + 0.7); // after the entrance animation
+      try { drawCaption(ctx, W, H, chunk, at, { ...t, pos: 0.55 }, { fill: src || undefined, scale: 1.9 }); } catch { /* one style failing must not blank the rest */ }
+    });
+    markStyleTiles();
+  });
+}
+function markStyleTiles() {
+  const L = typeof curText === 'function' && curText();
+  const textOn = L ? L.tpl : S.textTpl;
+  document.querySelectorAll('#capTplStrip .cap-tpl').forEach(b => { const on = b.dataset.tpl === S.tplId; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
+  document.querySelectorAll('#txtTplStrip .cap-tpl').forEach(b => { const on = b.dataset.tpl === textOn; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
+}
+if (document.fonts) document.fonts.addEventListener('loadingdone', () => drawStyleTiles());
+video.addEventListener('loadeddata', () => drawStyleTiles());
+video.addEventListener('seeked', () => { if (video.paused) drawStyleTiles(); });
 function syncCapStyle() {
   if (!$('capStyle')) return;
   if ($('capShow')) $('capShow').checked = !S.o.hideCaps;
@@ -415,7 +479,7 @@ function syncCapStyle() {
   $('capAnim').value = S.o.anim || ''; $('capHiSel').value = S.o.hi || '';
   $('capSize').value = $('size').value; $('capSizeVal').textContent = `${$('size').value}%`;
   $('capColor').value = $('color').value; $('capHi').value = $('hiColor').value; $('capStroke').value = $('strokeColor').value;
-  $('capTplStrip').querySelectorAll('.cap-tpl').forEach((b, i) => { const on = CAP_TPLS()[i].id === S.tplId; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
+  drawStyleTiles();
   void t;
 }
 {
@@ -739,6 +803,7 @@ const curText = () => texts().find(l => l.id === S.textSel) || null;
 TEXT_FONTS.forEach(f => { const o = document.createElement('option'); o.value = f; o.textContent = f; o.style.fontFamily = `'${f}'`; $('txtFont').appendChild(o); });
 const mediaDur = () => (S.image ? 0 : isFinite(video.duration) ? video.duration : 0);
 function renderTextUI() {
+  drawStyleTiles();
   const list = $('txtList');
   list.innerHTML = '';
   texts().forEach(L => {

@@ -1292,3 +1292,10 @@ body.studio {
 .cap-colors { flex-wrap: wrap; gap: 10px 14px; }
 .cap-colors .color { gap: 6px; font-size: 13px; white-space: nowrap; }
 .cap-colors .color input { width: 30px; height: 28px; }
+
+/* Style strips (Captions and Text tabs): live previews on the user's own frame and words. */
+.cap-tpl { display: flex; flex-direction: column; width: 108px; padding: 0; overflow: hidden; text-shadow: none; }
+.cap-tpl canvas { display: block; width: 108px; height: 150px; background: #16121c; }
+.cap-tpl span { font: 600 12px/1.2 Montserrat, system-ui, sans-serif; padding: 6px 6px 7px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cap-tpl.on { outline: 2px solid var(--accent); outline-offset: -2px; }
+.more-h small { display: block; font-weight: 400; font-size: 12px; opacity: .7; text-transform: none; letter-spacing: 0; margin-top: 2px; }

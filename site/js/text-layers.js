@@ -1,4 +1,4 @@
-import { needScriptFont } from './renderer.js';
+import { needScriptFont, needFace } from './renderer.js';
 // Free text on the video or photo (titles, hooks, labels): typed by hand, shown exactly as typed,
 // all at once — not word by word like captions. Each layer has its own font, size, colours, place and
 // time range. Sizes and positions are fractions of the frame, so preview and export look the same.
@@ -7,7 +7,11 @@ import { fontString } from './templates.js';
 export const TEXT_FONTS = ['Poppins', 'Montserrat', 'Inter', 'Anton', 'Bebas Neue', 'Oswald', 'Archivo Black', 'Teko',
   'Bangers', 'Luckiest Guy', 'Lilita One', 'Righteous', 'Bungee', 'Fredoka', 'Permanent Marker', 'Pacifico',
   'Dancing Script', 'Great Vibes', 'Caveat', 'Kalam', 'Playfair Display', 'Abril Fatface', 'Rozha One', 'Yatra One',
-  'Baloo 2', 'Mukta', 'Space Mono'];
+  'Baloo 2', 'Mukta', 'Space Mono', 'Lato',
+  // More free (SIL Open Font License) display fonts popular on Reels.
+  'Unbounded', 'Syne', 'Sora', 'Outfit', 'Kanit', 'League Spartan', 'Barlow Condensed', 'Russo One', 'Titan One',
+  'Black Ops One', 'Bowlby One', 'Rubik Mono One', 'Shrikhand', 'DM Serif Display', 'Instrument Serif',
+  'Sacramento', 'Yellowtail', 'Satisfy', 'Khand', 'Rajdhani', 'Tiro Devanagari Hindi'];
 
 export function newLayer(o = {}) {
   return {
@@ -123,6 +127,7 @@ const hexA = (hex, a) => {
 
 export function drawLayer(ctx, W, H, L) {
   needScriptFont(L && L.text);
+  if (L) needFace(L.font, L.bold ? 800 : 500, !!L.italic);
   if (!L.shape && !String(L.text).trim()) return null;
   const b = layout(ctx, W, H, L);
   ctx.save();

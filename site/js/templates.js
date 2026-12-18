@@ -245,7 +245,11 @@ export const TAGS = [
   { id: 'minimal', name: 'Minimal' },
 ];
 
-export const FONTS_URL = 'https://fonts.googleapis.com/css2?family=Abril+Fatface&family=Anton&family=Archivo+Black&family=Bangers&family=Bebas+Neue&family=Bungee' +
+export const FONTS_URL = 'https://fonts.googleapis.com/css2?family=Unbounded:wght@800&family=Syne:wght@800&family=Sora:wght@800&family=Outfit:wght@800' +
+  '&family=Kanit:wght@800&family=League+Spartan:wght@800&family=Barlow+Condensed:wght@800&family=Russo+One&family=Titan+One' +
+  '&family=Black+Ops+One&family=Bowlby+One&family=Rubik+Mono+One&family=Shrikhand&family=DM+Serif+Display&family=Instrument+Serif:ital@0;1' +
+  '&family=Sacramento&family=Yellowtail&family=Satisfy&family=Khand:wght@700&family=Rajdhani:wght@700&family=Tiro+Devanagari+Hindi' +
+  '&family=Abril+Fatface&family=Anton&family=Archivo+Black&family=Bangers&family=Bebas+Neue&family=Bungee' +
   '&family=Dancing+Script:wght@700&family=Fredoka:wght@700&family=Great+Vibes&family=Lilita+One' +
   '&family=Baloo+2:wght@700;800&family=Caveat:wght@700&family=Inter:wght@400;500;600;800&family=Kalam:wght@700' +
   '&family=Lato:wght@700&family=Luckiest+Guy&family=Montserrat:ital,wght@0,500;0,600;0,700;0,800;0,900;1,800;1,900&family=Mukta:wght@800&family=Noto+Sans+Arabic:wght@700' +

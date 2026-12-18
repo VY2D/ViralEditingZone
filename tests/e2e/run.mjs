@@ -1363,7 +1363,7 @@ await step('captions panel has the caption style: style strip, font, size, colou
   await m.setInputFiles('#srtIn', join(FIX, 'sample.srt'));
   await m.click('#tabCaptions');
   assert.equal(await m.isVisible('#capStyle'), true);
-  await m.locator('.cap-tpl', { hasText: 'Spark' }).click();
+  await m.locator('#capTplStrip .cap-tpl', { hasText: 'Spark' }).click();
   await m.selectOption('#capFont', 'Bangers');
   await m.selectOption('#capCase', 'upper');
   assert.deepEqual(await m.evaluate(() => [window.__vcz.S.tplId, window.__vcz.S.o.font, window.__vcz.S.o.case, window.__vcz.tpl().font]), ['spark', 'Bangers', 'upper', 'Bangers']);
@@ -1382,7 +1382,7 @@ await step('caption animation: pick another entry, or turn all animation off (ca
   await m.waitForSelector('#timeline:not([hidden])');
   await m.setInputFiles('#srtIn', join(FIX, 'sample.srt'));
   await m.click('#tabCaptions');
-  await m.locator('.cap-tpl', { hasText: 'Spark' }).click();
+  await m.locator('#capTplStrip .cap-tpl', { hasText: 'Spark' }).click();
   // Ink drawn at the very first moment of a caption, with the current style.
   const ink = () => m.evaluate(async () => {
     const { drawCaption, buildChunks, spreadWords } = await import('./js/renderer.js');
@@ -1550,7 +1550,7 @@ await step('text templates: after styling captions from the Captions panel, a st
   await m.setInputFiles('#fileIn', join(FIX, 'portrait.webm'));
   await m.waitForSelector('#timeline:not([hidden])');
   await m.setInputFiles('#srtIn', join(FIX, 'sample.srt'));
-  await m.click('#tabCaptions'); await m.locator('.cap-tpl', { hasText: 'Spark' }).click();
+  await m.click('#tabCaptions'); await m.locator('#capTplStrip .cap-tpl', { hasText: 'Spark' }).click();
   await m.click('#ltabText'); await m.click('#txtAdd'); await m.fill('#txtText', 'hello dada');
   await pickTpl(m, 'Red Wipe');
   assert.deepEqual(await m.evaluate(() => [window.__vcz.S.o.texts[0].tpl, window.__vcz.S.tplId]), ['red-wipe', 'spark']);
