@@ -216,6 +216,16 @@ function applyCaptionTpl(t) {
   // in pieces of its own size at render time (e.g. one word at a time for "Pill").
   S.o = keepO();
   syncControls(); renderSegs(); commit();
+  showStyleOnVideo();
+}
+/** After a style is picked, make sure a caption is on screen so the new look shows on the video
+ *  itself: if the paused playhead sits between captions, jump into the nearest one. */
+function showStyleOnVideo() {
+  if (!S.segments.length || !video.paused || S.exporting) return;
+  const t = video.currentTime;
+  if (S.segments.some(s => t >= s.start && t < s.end)) return;
+  const near = S.segments.reduce((a, s) => (Math.abs(s.start - t) < Math.abs(a.start - t) ? s : a));
+  video.currentTime = Math.min(near.end - 0.05, near.start + Math.min(0.35, (near.end - near.start) / 2));
 }
 /** Where a picked style goes: 'cap' (captions) or 'text'. The visitor can choose; otherwise it's guessed. */
 function styleTarget() {
@@ -256,13 +266,13 @@ $('styleFor').addEventListener('click', e => {
 
 // ---------- editor layout (computers): preview left / middle / right, panel sizes, saved ----------
 {
-  const app = $('editor'), KEY = 'vcz-layout', DEF = { lay: 'right', lw: 300, rw: 320, th: 200, v: 3 };
+  const app = $('editor'), KEY = 'vcz-layout', DEF = { lay: 'right', lw: 360, rw: 320, th: 200, v: 4 };
   const L = { ...DEF };
   try {
     const saved = JSON.parse(localStorage.getItem(KEY)) || {};
     // Layouts saved before the bigger-preview defaults keep only where the preview sits.
     // Layouts saved before the full-height preview became the default start again from the defaults.
-    Object.assign(L, saved.v === 3 ? saved : { big: saved.big });
+    Object.assign(L, saved.v === 4 ? saved : saved.v === 3 ? { ...saved, lw: Math.max(saved.lw || 0, DEF.lw), v: 4 } : { big: saved.big });
   } catch { /* private mode */ }
   const apply = () => {
     app.dataset.lay = L.lay;
@@ -384,16 +394,80 @@ bind('fontSel', el => { S.o.font = el.value || null; if (el.value && document.fo
 // captions doesn't need another panel. They drive the same controls as the Caption style tab.
 function CAP_TPLS() { return TEMPLATES.filter(t => !t.none).slice(0, 16); }
 function renderCapTpls() {
-  const strip = $('capTplStrip'); strip.innerHTML = '';
-  for (const t of CAP_TPLS()) {
-    const b = document.createElement('button'); b.type = 'button'; b.className = 'cap-tpl' + (t.id === S.tplId ? ' on' : '');
-    b.setAttribute('role', 'option'); b.setAttribute('aria-selected', t.id === S.tplId);
-    b.textContent = t.name; b.style.fontFamily = `'${t.font}'`; b.style.fontWeight = t.weight || 700;
-    b.style.color = toHex(t.color) === '#ffffff' ? '' : t.color;
-    b.onclick = () => applyCaptionTpl(t);
+  fillStyleStrip($('capTplStrip'), CAP_TPLS(), t => applyCaptionTpl(t));
+  fillStyleStrip($('txtTplStrip'), CAP_TPLS(), t => pickTextStyle(t));
+}
+/** Text tab style tile: restyle the selected text, or add new text in that style. */
+function pickTextStyle(t) {
+  if (S.exporting) return;
+  loadFontsFor(t);
+  S.textTpl = t.id;
+  const L = curText();
+  if (L) { Object.assign(L, withTpl(L, t)); commit(); renderTextUI(); timeline.render(); toast(`“${t.name}” applied to your text.`); }
+  else addText();
+  drawStyleTiles(true);
+}
+/* ---------- style strips: every style as a small live preview on the user's own video frame ----------
+   Captions and Text both get one, so the look is visible before it is picked. */
+const TILE_W = 108, TILE_H = 150;
+function fillStyleStrip(strip, list, onPick) {
+  if (!strip) return;
+  strip.innerHTML = '';
+  for (const t of list) {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'cap-tpl';
+    b.dataset.tpl = t.id; b.setAttribute('role', 'option'); b.title = t.name;
+    const cv = document.createElement('canvas'); cv.width = TILE_W * 2; cv.height = TILE_H * 2;
+    const nm = document.createElement('span'); nm.textContent = t.name;
+    b.append(cv, nm);
+    b.onclick = () => onPick(t);
     strip.appendChild(b);
   }
+  styleTilesKey = ''; drawStyleTiles();
 }
+let styleTilesKey = '', styleTilesRaf = 0;
+function styleSampleText() {
+  const L = typeof curText === 'function' && curText();
+  const raw = L && L.text ? L.text : S.segments.length ? C.segmentText(S.segments[0]) : 'Aaj se captions bilkul free';
+  return transform(raw).split(/\s+/).slice(0, 6).join(' ');
+}
+/** Redraw the preview tiles (coalesced to one frame); skipped when nothing they show has changed. */
+function drawStyleTiles(force) {
+  if (styleTilesRaf) return;
+  styleTilesRaf = requestAnimationFrame(() => {
+    styleTilesRaf = 0;
+    const src = S.image || (video.readyState >= 2 && video.videoWidth ? video : null);
+    const text = styleSampleText();
+    const key = `${text}|${src ? (src.currentSrc || src.src || '') + Math.round((video.currentTime || 0) * 2) : '-'}|${document.fonts ? document.fonts.size : 0}`;
+    if (!force && key === styleTilesKey) return markStyleTiles();
+    styleTilesKey = key;
+    document.querySelectorAll('.cap-tpl[data-tpl]').forEach(b => {
+      const t = TEMPLATES.find(x => x.id === b.dataset.tpl), cv = b.querySelector('canvas');
+      if (!t || !cv) return;
+      loadFontsFor(t);
+      const ctx = cv.getContext('2d'), W = cv.width, H = cv.height;
+      ctx.fillStyle = '#16121c'; ctx.fillRect(0, 0, W, H);
+      if (src) {
+        const w = src.naturalWidth || src.videoWidth, h = src.naturalHeight || src.videoHeight, k = Math.max(W / w, H / h);
+        try { ctx.drawImage(src, (W - w * k) / 2, (H - h * k) / 2, w * k, h * k); } catch { /* frame not ready */ }
+        ctx.fillStyle = 'rgba(0,0,0,.18)'; ctx.fillRect(0, 0, W, H);
+      }
+      const chunk = buildChunks(spreadWords(text, 0.1, 3.9), t.words, 40)[0];
+      if (!chunk) return;
+      const at = Math.min(chunk.end - 0.05, chunk.start + 0.7); // after the entrance animation
+      try { drawCaption(ctx, W, H, chunk, at, { ...t, pos: 0.55 }, { fill: src || undefined, scale: 1.9 }); } catch { /* one style failing must not blank the rest */ }
+    });
+    markStyleTiles();
+  });
+}
+function markStyleTiles() {
+  const L = typeof curText === 'function' && curText();
+  const textOn = L ? L.tpl : S.textTpl;
+  document.querySelectorAll('#capTplStrip .cap-tpl').forEach(b => { const on = b.dataset.tpl === S.tplId; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
+  document.querySelectorAll('#txtTplStrip .cap-tpl').forEach(b => { const on = b.dataset.tpl === textOn; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
+}
+if (document.fonts) document.fonts.addEventListener('loadingdone', () => drawStyleTiles());
+video.addEventListener('loadeddata', () => drawStyleTiles());
+video.addEventListener('seeked', () => { if (video.paused) drawStyleTiles(); });
 function syncCapStyle() {
   if (!$('capStyle')) return;
   if ($('capShow')) $('capShow').checked = !S.o.hideCaps;
@@ -405,7 +479,7 @@ function syncCapStyle() {
   $('capAnim').value = S.o.anim || ''; $('capHiSel').value = S.o.hi || '';
   $('capSize').value = $('size').value; $('capSizeVal').textContent = `${$('size').value}%`;
   $('capColor').value = $('color').value; $('capHi').value = $('hiColor').value; $('capStroke').value = $('strokeColor').value;
-  $('capTplStrip').querySelectorAll('.cap-tpl').forEach((b, i) => { const on = CAP_TPLS()[i].id === S.tplId; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
+  drawStyleTiles();
   void t;
 }
 {
@@ -729,6 +803,7 @@ const curText = () => texts().find(l => l.id === S.textSel) || null;
 TEXT_FONTS.forEach(f => { const o = document.createElement('option'); o.value = f; o.textContent = f; o.style.fontFamily = `'${f}'`; $('txtFont').appendChild(o); });
 const mediaDur = () => (S.image ? 0 : isFinite(video.duration) ? video.duration : 0);
 function renderTextUI() {
+  drawStyleTiles();
   const list = $('txtList');
   list.innerHTML = '';
   texts().forEach(L => {
@@ -1909,6 +1984,8 @@ async function transcribe({ lang, task, quality }, ui) {
   }
   // On-device. A second attempt (in a fresh worker) happens only if the first model build couldn't
   // give word timing; the worker has then remembered to skip that build.
+  // Is the model already on this device? Decided before anything downloads, so the label is right.
+  if (ui.modelSaved == null) ui.modelSaved = await modelStored(quality).catch(() => null);
   for (let attempt = 0; ; attempt++) {
     try {
       return await runWorker(audio.slice(), { lang, task, quality }, ui);
@@ -1939,6 +2016,9 @@ function runWorker(audio, { lang, task, quality }, ui) {
   getWorker();
   return new Promise((resolve, reject) => {
     let last = Date.now(), listenStart = Date.now(), device = null, listening = false, partsDone = 0;
+    // Reading the model back from the browser's cache also reports progress. Say so, instead of
+    // showing megabytes that look like a fresh download every time.
+    const saved = ui.modelSaved ?? null;
     const fail = err => { clearInterval(watch); busyGen = null; if (worker) { worker.terminate(); worker = null; } reject(err); };
     const watch = setInterval(() => {
       if (device === 'webgpu' && listening && !partsDone && Date.now() - listenStart > (window.__vczGpuStallMs || GPU_STALL_MS)) {
@@ -1955,7 +2035,12 @@ function runWorker(audio, { lang, task, quality }, ui) {
       last = Date.now();
       if (data.type === 'download') {
         const pct = data.loaded / data.total * 100;
-        ui.onText(`Loading speech model… ${fmtBytes(data.loaded)} of ${fmtBytes(data.total)} (downloaded only the first time)`); ui.onPct(pct);
+        ui.onText(saved === true
+          ? `Opening the speech model saved on this device… ${Math.round(pct)}% (no download)`
+          : saved === false
+            ? `Downloading the speech model… ${fmtBytes(data.loaded)} of ${fmtBytes(data.total)} (only the first time)`
+            : `Loading the speech model… ${Math.round(pct)}%`);
+        ui.onPct(pct);
       } else if (data.type === 'status') {
         if (/Listening/.test(data.text)) { listenStart = Date.now(); listening = true; ui.onPct(3); }
         ui.onText(data.text);
@@ -2098,6 +2183,7 @@ async function runGeneration({ lang, mode, quality }) {
     $('moreOpts').open = true;
   } finally {
     genRunning = false; syncActions();
+    timeline.render(); // drop the "Making captions…" chip when the run fails or is cancelled
   }
 }
 $('genOvCancel').onclick = () => {
@@ -3239,7 +3325,7 @@ const clipTime = which => () => {
 $('clipStart').onchange = clipTime('start');
 $('clipEnd').onchange = clipTime('end');
 // Long video → Shorts: upload a file, or paste a YouTube link (details + how to get your own file).
-['cardClips', 'toolClips', 'navClips'].forEach(id => $(id).addEventListener('click', e => {
+['cardClips', 'navClips'].forEach(id => $(id) && $(id).addEventListener('click', e => {
   e.preventDefault(); S.wantClips = true;
   $('lsOut').hidden = true; $('lsDlg').showModal ? $('lsDlg').showModal() : $('startFile').click();
 }));
@@ -3737,7 +3823,7 @@ async function modelStored(quality) {
     for (const name of await caches.keys()) {
       const cache = await caches.open(name);
       for (const req of await cache.keys()) {
-        if (req.url.includes(id)) return true;
+        if (req.url.includes(id) && /\.onnx(\?|$)/.test(req.url)) return true; // the big model file, not just its config
       }
     }
     return false;
@@ -3914,42 +4000,8 @@ $('startGo').onclick = () => beginFromStart();
 $('startCancel').onclick = () => cancelTranscribe();
 $('startLive').onclick = e => { e.preventDefault(); openEditor(); setMode('live'); };
 $('startSkip').onclick = e => { e.preventDefault(); openEditor(); };
-// Editing Zone modes: remember the chosen mode, then the normal upload runs; the mode is applied
-// once captions are ready (see the generate flow). Shorts mode reuses the Long→Shorts flow.
-document.querySelectorAll('#modeGrid [data-mode]').forEach(el => el.addEventListener('click', e => {
-  const m = el.dataset.mode;
-  if (m === 'shorts') { e.preventDefault(); S.wantClips = true; $('lsOut').hidden = true; $('lsDlg').showModal ? $('lsDlg').showModal() : $('startFile').click(); return; }
-  S.editMode = m;
-  const runs = S.autoRun ? 'run on their own after upload' : 'run when you press ✨ Auto edit (captions come first)';
-  toast(m === 'auto' ? `Auto Mode: captions, then cuts, a hook and a viral style — they ${runs}.`
-    : m === 'talkinghead' ? `Talking Head Mode: captions, then pauses cut and a hook — they ${runs}.`
-    : m === 'guided' ? 'Guided Mode: make captions, then pick a trending style and tweak.'
-    : 'Pro Mode: the full editor with the timeline.', 4500);
-}));
-// Auto-run the edit after upload — off by default, so nothing edits itself until the user asks.
-if ($('autoRun')) { S.autoRun = false; $('autoRun').checked = false; $('autoRun').onchange = e => { S.autoRun = e.target.checked; toast(S.autoRun ? 'Auto-run on: the edit will run on its own after upload.' : 'Auto-run off: you get captions first, then press ✨ Auto edit yourself.', 3500); }; }
-
-// AI Co-Editor: each chip picks an intent, then the normal upload runs and the intent is applied
-// once captions are ready (same mechanism as the editing modes). All map to real features.
-function startWithIntent(intent, note) {
-  if (intent === 'shorts') { S.wantClips = true; $('lsOut').hidden = true; $('lsDlg').showModal ? $('lsDlg').showModal() : $('startFile').click(); }
-  else { S.editMode = intent; $('startFile').click(); }
-  if (note) toast(note, 4500);
-}
-const AICO = {
-  viral: ['auto', 'Upload your video — you get captions, then press ✨ Auto edit for cuts, a hook and highlights (or turn on Auto-run).'],
-  style: ['auto', 'Upload your video — captions first, then ✨ Auto edit picks a viral style and cuts.'],
-  talkinghead: ['talkinghead', 'Upload your talking-head video — captions first, then ✨ Auto edit cuts pauses and adds a hook.'],
-  captions: ['captions', 'Upload your video — word-by-word captions in a trending style.'],
-  silence: ['silence', 'Upload your video — the quiet pauses are cut automatically.'],
-  shorts: ['shorts', 'Upload a long video (or paste a YouTube link) — it becomes 9:16 Shorts with hooks.'],
-};
-if ($('aicoChips')) {
-  $('aicoChips').addEventListener('click', e => { const b = e.target.closest('button[data-ai]'); if (!b) return; const [intent, note] = AICO[b.dataset.ai] || []; if (intent) startWithIntent(intent, note); });
-  const send = () => { const v = ($('aicoText').value || '').trim(); startWithIntent('auto', v ? 'Got it — upload your video and the AI will auto-plan the edit from your captions.' : 'Upload your video — the AI will auto-plan a viral edit.'); };
-  $('aicoSend').onclick = send;
-  $('aicoText').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); send(); } });
-}
+// The home page used to offer editing "modes", an auto-run switch and an AI co-editor box; they were
+// removed for a simpler start (upload → captions → style → export). ✨ Auto edit stays in the editor.
 $('photoFile').onchange = e => { startFile(e.target.files[0]); e.target.value = ''; };
 document.querySelectorAll('.js-live').forEach(a => { a.onclick = e => { e.preventDefault(); openEditor(); setMode('live'); }; });
 document.querySelector('[data-go="top"]').onclick = e => { e.preventDefault(); scrollTo({ top: 0, behavior: 'smooth' }); };

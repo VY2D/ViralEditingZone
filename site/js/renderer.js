@@ -262,9 +262,21 @@ export function needScriptFont(text) {
   for (const [re, f] of SCRIPT_FONTS) if (!scriptAsked.has(f) && re.test(text)) { scriptAsked.add(f); document.fonts.load(`700 40px '${f}'`, text).catch(() => {}); }
 }
 
+/** Ask the browser for a font face the first time it is drawn: canvas text alone does not reliably
+ *  start a web-font download, and fonts are no longer all fetched at page load. */
+const facesAsked = new Set();
+export function needFace(font, weight = 700, italic = false) {
+  if (!font || typeof document === 'undefined' || !document.fonts) return;
+  const face = `${italic ? 'italic ' : ''}${weight} 40px '${font}'`;
+  if (facesAsked.has(face)) return;
+  facesAsked.add(face);
+  document.fonts.load(face, 'Aa').catch(() => {});
+}
+
 export function drawCaption(ctx, W, H, chunk, t, tpl, opts = {}) {
   if (!chunk || !chunk.words.length || tpl.none) return;
   needScriptFont(chunk.words[0].text);
+  needFace(tpl.font, tpl.weight || 700, tpl.italic);
 
   if (tpl.fx === 'videoFill' && opts.fill && !opts._inner) {
     off = off || document.createElement('canvas');

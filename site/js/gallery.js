@@ -137,8 +137,8 @@ export function mountGallery({ tabsEl, gridEl, langEl, countEl, selected, onSele
       if (!tile.visible || tile.el.style.display === 'none') continue;
       const { ctx } = tile;
       if (bg) { ctx.drawImage(bg, 0, 0, TW, TH); }
-      else if (tile.scene) paintScene(ctx, TW, TH, sec);
-      else { ctx.fillStyle = '#000'; ctx.fillRect(0, 0, TW, TH); }
+      // No video yet: a soft moving scene, not flat black, so every style shows the way it looks on footage.
+      else paintScene(ctx, TW, TH, sec);
       drawCaption(ctx, TW, TH, findChunk(tile.chunks, t), t, { ...tile.tpl, pos: tile.tpl.pos === 0.18 ? 0.25 : 0.5 }, { fill: fillCanvas, scale: bg ? 1.25 : 1 });
     }
   })(t0);

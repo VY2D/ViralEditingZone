@@ -495,20 +495,14 @@ await step('phone: full screen works without the Fullscreen API (iPhone), typing
   await ctx.close();
 });
 
-await step('home: Auto-run toggle exists, is off by default, and controls S.autoRun', async () => {
+await step('home: one clear start, nothing edits itself', async () => {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 860 }, serviceWorkers: 'block' });
   const m = await ctx.newPage();
   const errs = []; m.on('pageerror', e => errs.push(e.message));
   await m.goto(`${BASE}/app.html`);
-  assert.equal(await m.locator('#autoRun').count(), 1, 'the on/off toggle is on the dashboard');
-  assert.equal(await m.isChecked('#autoRun'), false, 'off by default — nothing auto-edits itself');
-  assert.equal(await m.evaluate(() => window.__vcz.S.autoRun), false, 'S.autoRun starts false');
-  // Picking Auto Mode only remembers the intent; it must not edit anything by itself.
-  await m.click('#modeGrid [data-mode="auto"]');
-  assert.equal(await m.evaluate(() => window.__vcz.S.editMode), 'auto');
-  assert.equal(await m.evaluate(() => window.__vcz.S.autoRun), false, 'still off after choosing a mode');
-  await m.check('#autoRun');
-  assert.equal(await m.evaluate(() => window.__vcz.S.autoRun), true, 'turning it on flips the flag');
+  assert.equal(await m.locator('#startDrop').count(), 1, 'the upload box is the main action');
+  assert.equal(await m.locator('#modeGrid, #aico, #autoRun').count(), 0, 'no mode cards, AI box or auto-run switch');
+  assert.ok(!(await m.evaluate(() => window.__vcz.S.autoRun)), 'nothing auto-edits after upload');
   assert.deepEqual(errs, []);
   await ctx.close();
 });
@@ -1369,7 +1363,7 @@ await step('captions panel has the caption style: style strip, font, size, colou
   await m.setInputFiles('#srtIn', join(FIX, 'sample.srt'));
   await m.click('#tabCaptions');
   assert.equal(await m.isVisible('#capStyle'), true);
-  await m.locator('.cap-tpl', { hasText: 'Spark' }).click();
+  await m.locator('#capTplStrip .cap-tpl', { hasText: 'Spark' }).click();
   await m.selectOption('#capFont', 'Bangers');
   await m.selectOption('#capCase', 'upper');
   assert.deepEqual(await m.evaluate(() => [window.__vcz.S.tplId, window.__vcz.S.o.font, window.__vcz.S.o.case, window.__vcz.tpl().font]), ['spark', 'Bangers', 'upper', 'Bangers']);
@@ -1388,7 +1382,7 @@ await step('caption animation: pick another entry, or turn all animation off (ca
   await m.waitForSelector('#timeline:not([hidden])');
   await m.setInputFiles('#srtIn', join(FIX, 'sample.srt'));
   await m.click('#tabCaptions');
-  await m.locator('.cap-tpl', { hasText: 'Spark' }).click();
+  await m.locator('#capTplStrip .cap-tpl', { hasText: 'Spark' }).click();
   // Ink drawn at the very first moment of a caption, with the current style.
   const ink = () => m.evaluate(async () => {
     const { drawCaption, buildChunks, spreadWords } = await import('./js/renderer.js');
@@ -1556,7 +1550,7 @@ await step('text templates: after styling captions from the Captions panel, a st
   await m.setInputFiles('#fileIn', join(FIX, 'portrait.webm'));
   await m.waitForSelector('#timeline:not([hidden])');
   await m.setInputFiles('#srtIn', join(FIX, 'sample.srt'));
-  await m.click('#tabCaptions'); await m.locator('.cap-tpl', { hasText: 'Spark' }).click();
+  await m.click('#tabCaptions'); await m.locator('#capTplStrip .cap-tpl', { hasText: 'Spark' }).click();
   await m.click('#ltabText'); await m.click('#txtAdd'); await m.fill('#txtText', 'hello dada');
   await pickTpl(m, 'Red Wipe');
   assert.deepEqual(await m.evaluate(() => [window.__vcz.S.o.texts[0].tpl, window.__vcz.S.tplId]), ['red-wipe', 'spark']);
